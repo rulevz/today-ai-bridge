@@ -44,9 +44,13 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 BRIDGE_MODEL = os.environ.get("TODAY_MODEL_NAME", "today")
 BRIDGE_KEY = os.environ.get("BRIDGE_API_KEY", "").strip()  # optional client-side key
 
-# today.ai "model options": mode.fast / mode.balanced / mode.power (Pro only)
+# today.ai "model options": mode.* routing plus explicit models.
+# Default for the bare `today` id: DeepSeek V4.1 Flash (override with TODAY_DEFAULT_MODE).
+DEFAULT_MODE = os.environ.get("TODAY_DEFAULT_MODE", "model.deepseek-v4.1-flash")
 MODEL_SUFFIX_MODES = {
-    "": None,
+    "": DEFAULT_MODE,
+    "-deepseek": "model.deepseek-v4.1-flash",
+    "-glm": "model.glm-5.3",
     "-fast": "mode.fast",
     "-balanced": "mode.balanced",
     "-power": "mode.power",

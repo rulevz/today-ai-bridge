@@ -192,20 +192,26 @@ in front if you need real protection.
 
 ## Model selection
 
-today.ai exposes three reasoning modes. The bridge maps them to model ids and
-sends the matching `mode` field on `POST /v1/messages`:
+today.ai exposes routing modes plus explicit models. The bridge maps them to
+model ids and sends the matching `mode` field on `POST /v1/messages`:
 
 | model id | upstream mode | notes |
 |---|---|---|
-| `today` | (account default) | no `mode` sent |
+| `today` | `model.deepseek-v4.1-flash` | **default** (`TODAY_DEFAULT_MODE`) |
+| `today-deepseek` | `model.deepseek-v4.1-flash` | explicit |
+| `today-glm` | `model.glm-5.3` | plan-gated |
 | `today-fast` | `mode.fast` | free plan |
 | `today-balanced` | `mode.balanced` | free plan |
-| `today-power` | `mode.power` | Pro/Ultra only — free answers a plan error |
+| `today-power` | `mode.power` | Pro/Ultra only |
 
-Through 9router they appear as `today/today`, `today/today-fast`,
-`today/today-balanced`, `today/today-power` (refresh the provider test to pull
-the new catalog). Verified live: fast and balanced both answer with their id
-echoed in the response `model` field.
+Through 9router they appear as `today/today`, `today/today-deepseek`,
+`today/today-glm`, `today/today-fast`, `today/today-balanced`,
+`today/today-power` (refresh the provider test to pull the catalog).
+
+Caveat: the API accepts the `mode` field and answers normally, but the response
+carries no model metadata, so routing is not independently verifiable from the
+client. Setting the account default via `PUT /v1/pricing/model-option` with
+`model.deepseek-v4.1-flash` answers `403 auth.forbidden` on a free plan.
 
 ## Use from 9router
 
