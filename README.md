@@ -108,6 +108,12 @@ round-robin per request. A cookie answering 401 is marked dead for the process
 lifetime and the request fails over to the next one before any text is emitted.
 `GET /health` reports `cookies_total` / `cookies_alive`.
 
+Regenerate a per-account report (email, uid, plan, usage, dead entries):
+
+```bash
+TODAY_COOKIE_DIR=/root/.today_cookies python3 pool_report.py status.json
+```
+
 ## Email OTP login (no browser)
 
 today.ai accepts email OTP for existing accounts even though the login page only
