@@ -1,0 +1,10 @@
+# runtime
+.venv/
+__pycache__/
+*.pyc
+*.log
+
+# secrets — never commit
+.today_cookie
+cookie*.txt
+*.session
