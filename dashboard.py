@@ -251,6 +251,24 @@ tr:last-child td{border-bottom:none}
 #chart{width:100%;height:150px;display:block}
 .legend{float:right;font-size:11px;color:var(--mut)}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
+@media(max-width:760px){
+  .wrap{padding:14px}
+  h1{font-size:18px}
+  .row{flex-wrap:wrap;align-items:flex-start}
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .card{padding:12px}
+  .card .v{font-size:19px}
+  .chartcard{padding:10px}
+  #chart{height:120px}
+  table{background:transparent;border:none;border-radius:0}
+  thead{display:none}
+  tbody tr{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:6px 4px}
+  tbody td{display:flex;justify-content:space-between;align-items:center;gap:12px;border:none;padding:6px 10px;font-size:13px}
+  tbody td::before{content:attr(data-label);color:var(--mut);font-size:10px;text-transform:uppercase;letter-spacing:.06em;flex:0 0 auto}
+  tbody td[data-label="#"]{color:var(--mut);font-size:11px;padding-bottom:0}
+  tbody td[data-label="#"]::before{content:""}
+  .usage{gap:6px}
+}
 </style></head><body><div class="wrap">
 <div class="row"><div><h1>Today Pool</h1><div class="sub" id="sub">memuat…</div></div>
 <button class="btn" onclick="refresh()">Refresh now</button></div>
@@ -268,7 +286,7 @@ const fmt=t=>t?new Date(t*1000).toLocaleTimeString():'–';
 const ago=t=>{if(!t)return'–';const s=Math.max(0,(Date.now()/1000-t));const m=s/60;if(m<1)return Math.floor(s)+'s';if(m<60)return Math.floor(m)+'m';return Math.floor(m/60)+'h'};
 function drawChart(series){
   const c=document.getElementById('chart'); if(!c) return;
-  const dpr=window.devicePixelRatio||1, w=c.clientWidth||900, h=150;
+  const dpr=window.devicePixelRatio||1, w=c.clientWidth||900, h=c.clientHeight||150;
   c.width=w*dpr; c.height=h*dpr;
   const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
   const top=10, bottom=18, max=Math.max(1,...series.map(s=>s.served+s.errors));
@@ -302,10 +320,10 @@ async function load(){
     document.getElementById('sub').textContent='diperbarui '+fmt(d.refreshed_at)+(d.refreshing?' · refreshing…':'');
     window._series=d.series||[]; drawChart(window._series);
     const rows=d.accounts.map((a,i)=>{const ok=a.alive;const usage=a.usage==null?'–':a.usage+'%';
-      return `<tr><td class="mut">${i+1}</td><td><b>${a.email||a.file}</b><div class="mut">${a.name||''}</div></td>
-      <td>${a.plan||'–'}</td><td><div class="usage"><div class="bar"><i style="width:${a.usage||0}%"></i></div><span class="mut">${usage}</span></div></td>
-      <td>${a.served??0}</td><td>${a.errors??0}</td><td>${ago(a.last_used)}</td>
-      <td><span class="dot ${ok?'ok':''}"></span>${ok?'alive':'dead'}</td></tr>`}).join('');
+      return `<tr><td class="mut" data-label="#">${i+1}</td><td data-label="Akun"><span><b>${a.email||a.file}</b><div class="mut">${a.name||''}</div></span></td>
+      <td data-label="Plan">${a.plan||'–'}</td><td data-label="Usage"><div class="usage"><div class="bar"><i style="width:${a.usage||0}%"></i></div><span class="mut">${usage}</span></div></td>
+      <td data-label="Served">${a.served??0}</td><td data-label="Err">${a.errors??0}</td><td data-label="Last used">${ago(a.last_used)}</td>
+      <td data-label="Status"><span><span class="dot ${ok?'ok':''}"></span>${ok?'alive':'dead'}</span></td></tr>`}).join('');
     document.getElementById('rows').innerHTML=rows||'<tr><td colspan="8" class="mut">no cookies</td></tr>';
   }catch(e){document.getElementById('sub').textContent='error: '+e}
 }
