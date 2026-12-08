@@ -101,6 +101,24 @@ custom_providers:
     models: {today: {}}
 ```
 
+## Run as a service
+
+```bash
+sudo cp deploy/today-bridge.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now today-bridge
+```
+
+## Use from 9router
+
+The bridge is a plain OpenAI-compatible node, so 9router can consume it directly:
+
+1. `POST /api/provider-nodes` with
+   `{"name":"Today AI","prefix":"today","apiType":"chat","baseUrl":"http://127.0.0.1:8789/v1","type":"openai-compatible"}`
+2. `POST /api/providers` with `{"provider":"<node id>","apiKey":"sk-today-bridge","name":"Today AI"}`
+3. Call the gateway with model `today/today`.
+
+The bridge ignores the API key (set `BRIDGE_API_KEY` if you want to require one).
+
 ## Test without an account
 
 `bash test_e2e.sh` boots a mock of the same protocol on :9788 and exercises
