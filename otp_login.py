@@ -78,6 +78,13 @@ def main() -> None:
     out.chmod(0o600)
     print("written:", out)
 
+    # OTP sign-in can create a brand-new user; finish onboarding so chat works.
+    try:
+        from activate import activate
+        activate(tc)
+    except Exception as exc:  # activation is best-effort; cookie is already saved
+        print("activation skipped:", repr(exc)[:160])
+
 
 if __name__ == "__main__":
     main()

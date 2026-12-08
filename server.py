@@ -74,6 +74,12 @@ def _iter_events(prompt: str, conversation_id: str | None) -> Iterator:
             if emitted:
                 raise
             continue
+        except TodayAPIError as exc:
+            if not emitted and exc.status in (402, 403, 429):
+                pool.mark_limited(tc, 1800)
+                last_error = exc
+                continue
+            raise
     if last_error is not None:
         raise last_error
     raise TodayAuthError("all cookies rejected by today.ai")

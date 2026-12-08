@@ -11,6 +11,7 @@ import hashlib
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 
 from today_client import TodayAuthError, TodayClient
@@ -27,6 +28,7 @@ class ClientPool:
         self._lock = threading.Lock()
         self._clients: dict[str, TodayClient] = {}
         self._dead: set[str] = set()
+        self._limited: dict[str, float] = {}
         self._index = 0
         self._signature: tuple = ()
 
@@ -83,12 +85,29 @@ class ClientPool:
             self._dead.add(key)
             log.warning("pool: cookie %s marked dead", key[:8])
 
+    def mark_limited(self, client: TodayClient, seconds: float = 1800) -> None:
+        """Quota/plan refusal: skip this account for a while, not forever."""
+        key = hashlib.sha256(client.cookie.encode()).hexdigest()
+        if key in self._clients:
+            self._limited[key] = time.time() + seconds
+            log.warning("pool: cookie %s limited for %.0fs", key[:8], seconds)
+
+    def _usable(self, key: str) -> bool:
+        until = self._limited.get(key)
+        if until is None:
+            return True
+        if time.time() >= until:
+            self._limited.pop(key, None)
+            return True
+        return False
+
     def candidates(self, exclude: set[str] | None = None) -> list[TodayClient]:
         """Clients to try for one request, starting at the rotation index."""
         self._refresh()
         exclude = exclude or set()
         with self._lock:
-            keys = [k for k in self._clients if k not in self._dead and k not in exclude]
+            keys = [k for k in self._clients
+                    if k not in self._dead and k not in exclude and self._usable(k)]
             if not keys:
                 return []
             start = self._index % len(keys)

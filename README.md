@@ -131,6 +131,25 @@ python3 otp_login.py you@example.com <OTP> /root/.today_cookies/account-03.txt
 `__Secure-better-auth.session_token` cookies, validates them against
 `/api/token` + `/v1/users/me`, and writes a 0600 cookie file ready for the pool.
 
+### Fresh accounts need activation
+
+OTP sign-in with an email that has no account creates the user, but onboarding
+stays unfinished and every send answers `429 {"error":"quota_denied"}`.
+`activate.py` completes the v2 onboarding over the API:
+
+```
+user-name -> connectors (skip) -> agent-name -> agent-avatar -> memory -> notification -> done
+```
+
+`otp_login.py` calls it automatically after saving the cookie; manual run:
+
+```bash
+python3 activate.py /root/.today_cookies/account-10.txt Alex Milo
+```
+
+After `done`, `accessPhase` becomes `normal` and chat works. `pool.py` also
+skips a 429/402/403 account for 30 minutes instead of failing the request.
+
 ## Wire into Hermes
 
 ```yaml
