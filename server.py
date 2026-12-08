@@ -32,6 +32,7 @@ from today_client import (
     TodayClient,
 )
 from chat import TodayChat
+from pool import get_pool
 
 log = logging.getLogger("today.bridge")
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -45,25 +46,37 @@ BRIDGE_KEY = os.environ.get("BRIDGE_API_KEY", "").strip()  # optional client-sid
 app = FastAPI(title="today.ai bridge", version="1.0")
 
 
-def load_cookie() -> str:
-    cookie = os.environ.get("TODAY_COOKIE", "").strip()
-    if not cookie:
-        path = os.environ.get("TODAY_COOKIE_FILE", "").strip()
-        if path:
-            p = Path(os.path.expanduser(path))
-            if p.exists():
-                cookie = p.read_text().strip()
-    if not cookie:
+def _require_pool() -> None:
+    pool = get_pool()
+    if pool.alive() == 0:
         raise HTTPException(
             status_code=503,
-            detail="TODAY_COOKIE not configured. Log in at https://today.ai, copy the Cookie "
-                   "request header, then export TODAY_COOKIE or write it to TODAY_COOKIE_FILE.",
+            detail="No valid today.ai cookie. Add a logged-in Cookie header to "
+                   "TODAY_COOKIE_DIR (one *.txt per account) or TODAY_COOKIE_FILE.",
         )
-    return cookie
 
 
-def client() -> TodayClient:
-    return TodayClient(load_cookie())
+def _iter_events(prompt: str, conversation_id: str | None) -> Iterator:
+    """Yield ChatEvents, failing over to the next pool cookie before first text."""
+    pool = get_pool()
+    debug = os.environ.get("TODAY_DEBUG") == "1"
+    last_error: Exception | None = None
+    for tc in pool.candidates():
+        emitted = False
+        try:
+            for event in TodayChat(tc, debug_print=debug).stream(prompt, conversation_id=conversation_id):
+                emitted = True
+                yield event
+            return
+        except TodayAuthError as exc:
+            pool.mark_dead(tc)
+            last_error = exc
+            if emitted:
+                raise
+            continue
+    if last_error is not None:
+        raise last_error
+    raise TodayAuthError("all cookies rejected by today.ai")
 
 
 def check_bridge_key(authorization: str | None) -> None:
@@ -76,7 +89,9 @@ def check_bridge_key(authorization: str | None) -> None:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "upstream": "today.ai"}
+    pool = get_pool()
+    return {"status": "ok", "upstream": "today.ai",
+            "cookies_total": pool.size(), "cookies_alive": pool.alive()}
 
 
 @app.get("/v1/models")
@@ -148,13 +163,7 @@ async def chat_completions(request: Request):
     if isinstance(conversation_id, str) and not conversation_id.strip():
         conversation_id = None
 
-    try:
-        tc = TodayClient(load_cookie())
-        chat = TodayChat(tc, debug_print=os.environ.get("TODAY_DEBUG") == "1")
-    except HTTPException:
-        raise
-    except Exception as exc:  # pragma: no cover
-        raise HTTPException(status_code=502, detail=f"upstream init failed: {exc}")
+    _require_pool()
 
     cid = f"chatcmpl-{uuid.uuid4().hex[:24]}"
     created = int(time.time())
@@ -162,7 +171,7 @@ async def chat_completions(request: Request):
     if not stream:
         parts: list[str] = []
         try:
-            for event in chat.stream(prompt, conversation_id=conversation_id):
+            for event in _iter_events(prompt, conversation_id):
                 if event.text:
                     parts.append(event.text)
         except TodayAuthError as exc:
@@ -186,7 +195,7 @@ async def chat_completions(request: Request):
     def gen() -> Iterator[str]:
         yield _openai_chunk(cid, created, {"role": "assistant", "content": ""})
         try:
-            for event in chat.stream(prompt, conversation_id=conversation_id):
+            for event in _iter_events(prompt, conversation_id):
                 if event.text:
                     yield _openai_chunk(cid, created, {"content": event.text})
             yield _openai_chunk(cid, created, {}, finish="stop")

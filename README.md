@@ -49,14 +49,15 @@ pip install -r requirements.txt
 # 1) Log in at https://today.ai in your browser (Google/Microsoft).
 # 2) DevTools -> Network -> any today.ai request -> Request Headers -> Cookie
 #    Copy the whole Cookie value. It contains better-auth.session_token=...
+# 3) Either a single cookie:
 export TODAY_COOKIE='better-auth.session_token=...; ...'
-#    or:
-echo "$COOKIE" > ~/.today_cookie && export TODAY_COOKIE_FILE=~/.today_cookie
+#    or a directory of per-account cookies (recommended, see rotation below):
+export TODAY_COOKIE_DIR=/root/.today_cookies
 
-# 3) Sanity check the session + see account state
+# 4) Sanity check the session + see account state
 python3 probe.py
 
-# 4) Run
+# 5) Run
 python3 server.py     # 127.0.0.1:8789
 ```
 
@@ -81,13 +82,31 @@ curl -N http://127.0.0.1:8789/v1/chat/completions \
 
 | var | meaning |
 |---|---|
-| `TODAY_COOKIE` / `TODAY_COOKIE_FILE` | session cookie for today.ai (required) |
+| `TODAY_COOKIE_DIR` | directory of `*.txt` cookie files, one per account (rotation) |
+| `TODAY_COOKIE` / `TODAY_COOKIE_FILE` | single cookie fallback |
 | `TODAY_MODEL_NAME` | model id exposed by the bridge (default `today`) |
 | `BRIDGE_API_KEY` | optional client-side key; when set, clients send `Authorization: Bearer <key>` |
 | `BRIDGE_HOST` / `BRIDGE_PORT` | bind (default 127.0.0.1:8789) |
 | `TODAY_DEBUG=1` | dump raw upstream payloads |
 | `TODAY_DEVICE_ID` | stable device id header |
 | `TZ_NAME` | value for `X-Timezone` (default Asia/Jakarta) |
+
+## Multiple accounts (rotation)
+
+Put one cookie per account in a directory:
+
+```bash
+mkdir -p /root/.today_cookies && chmod 700 /root/.today_cookies
+printf '%s\n' "$COOKIE_A" > /root/.today_cookies/account-01.txt
+printf '%s\n' "$COOKIE_B" > /root/.today_cookies/account-02.txt
+chmod 600 /root/.today_cookies/*.txt
+export TODAY_COOKIE_DIR=/root/.today_cookies
+```
+
+`pool.py` keeps one `TodayClient` (and JWT cache) per cookie and rotates
+round-robin per request. A cookie answering 401 is marked dead for the process
+lifetime and the request fails over to the next one before any text is emitted.
+`GET /health` reports `cookies_total` / `cookies_alive`.
 
 ## Wire into Hermes
 

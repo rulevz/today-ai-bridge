@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 WorkingDirectory=/root/today-bridge
-Environment=TODAY_COOKIE_FILE=/root/.today_cookie
+Environment=TODAY_COOKIE_DIR=/root/.today_cookies
 Environment=BRIDGE_HOST=127.0.0.1
 Environment=BRIDGE_PORT=8789
 UnsetEnvironment=PYTHONPATH
