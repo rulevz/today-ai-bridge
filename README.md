@@ -108,6 +108,23 @@ round-robin per request. A cookie answering 401 is marked dead for the process
 lifetime and the request fails over to the next one before any text is emitted.
 `GET /health` reports `cookies_total` / `cookies_alive`.
 
+## Email OTP login (no browser)
+
+today.ai accepts email OTP for existing accounts even though the login page only
+shows Google/Microsoft:
+
+```bash
+curl -X POST https://today.ai/api/auth/email-otp/send-verification-otp \
+  -H 'Content-Type: application/json' -H 'Origin: https://today.ai' \
+  -d '{"email":"you@example.com","type":"sign-in"}'
+
+python3 otp_login.py you@example.com <OTP> /root/.today_cookies/account-03.txt
+```
+
+`otp_login.py` performs `/api/auth/sign-in/email-otp`, captures the
+`__Secure-better-auth.session_token` cookies, validates them against
+`/api/token` + `/v1/users/me`, and writes a 0600 cookie file ready for the pool.
+
 ## Wire into Hermes
 
 ```yaml
