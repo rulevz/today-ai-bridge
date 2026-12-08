@@ -169,6 +169,20 @@ sudo cp deploy/today-bridge.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now today-bridge
 ```
 
+## Dashboard
+
+Small local monitor at `http://127.0.0.1:8792` (systemd unit
+`deploy/today-dashboard.service`). It probes every cookie in
+`TODAY_COOKIE_DIR` (cached 60 s) and joins the result with per-account request
+metrics from the bridge's `GET /metrics`:
+
+- cards: alive/total, requests served, bridge health, 9router health
+- table: email, plan, usage bar, served/errors, last used, alive/dead
+- `POST /api/refresh` re-probes immediately; the page auto-refreshes every 15 s
+
+`metrics.py` keeps counts keyed by `sha256(cookie)` in `metrics.json`, so the
+dashboard never needs the cookie value to attribute a request.
+
 ## Use from 9router
 
 The bridge is a plain OpenAI-compatible node, so 9router can consume it directly:

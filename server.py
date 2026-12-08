@@ -33,6 +33,7 @@ from today_client import (
 )
 from chat import TodayChat
 from pool import get_pool
+from metrics import record_error, record_success, snapshot as metrics_snapshot
 
 log = logging.getLogger("today.bridge")
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
@@ -67,8 +68,10 @@ def _iter_events(prompt: str, conversation_id: str | None) -> Iterator:
             for event in TodayChat(tc, debug_print=debug).stream(prompt, conversation_id=conversation_id):
                 emitted = True
                 yield event
+            record_success(tc.cookie)
             return
         except TodayAuthError as exc:
+            record_error(tc.cookie, "auth")
             pool.mark_dead(tc)
             last_error = exc
             if emitted:
@@ -76,6 +79,7 @@ def _iter_events(prompt: str, conversation_id: str | None) -> Iterator:
             continue
         except TodayAPIError as exc:
             if not emitted and exc.status in (402, 403, 429):
+                record_error(tc.cookie, f"http_{exc.status}")
                 pool.mark_limited(tc, 1800)
                 last_error = exc
                 continue
@@ -98,6 +102,11 @@ def health() -> dict:
     pool = get_pool()
     return {"status": "ok", "upstream": "today.ai",
             "cookies_total": pool.size(), "cookies_alive": pool.alive()}
+
+
+@app.get("/metrics")
+def metrics_endpoint() -> dict:
+    return metrics_snapshot()
 
 
 @app.get("/v1/models")
