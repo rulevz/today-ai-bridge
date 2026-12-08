@@ -213,6 +213,11 @@ carries no model metadata, so routing is not independently verifiable from the
 client. Setting the account default via `PUT /v1/pricing/model-option` with
 `model.deepseek-v4.1-flash` answers `403 auth.forbidden` on a free plan.
 
+**Forced default:** `TODAY_FORCE_MODE` (default `model.deepseek-v4.1-flash`)
+overrides the mode for *every* model id, so even `today-glm`/`today-power`
+requests go out as DeepSeek V4.1 Flash. Set `TODAY_FORCE_MODE=` (empty) to
+restore the per-id mapping above via `TODAY_DEFAULT_MODE` + suffixes.
+
 ## Use from 9router
 
 The bridge is a plain OpenAI-compatible node, so 9router can consume it directly:

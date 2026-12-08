@@ -45,8 +45,9 @@ BRIDGE_MODEL = os.environ.get("TODAY_MODEL_NAME", "today")
 BRIDGE_KEY = os.environ.get("BRIDGE_API_KEY", "").strip()  # optional client-side key
 
 # today.ai "model options": mode.* routing plus explicit models.
-# Default for the bare `today` id: DeepSeek V4.1 Flash (override with TODAY_DEFAULT_MODE).
+# FORCE_MODE pins every request to one model; empty string restores per-id mapping.
 DEFAULT_MODE = os.environ.get("TODAY_DEFAULT_MODE", "model.deepseek-v4.1-flash")
+FORCE_MODE = os.environ.get("TODAY_FORCE_MODE", "model.deepseek-v4.1-flash")
 MODEL_SUFFIX_MODES = {
     "": DEFAULT_MODE,
     "-deepseek": "model.deepseek-v4.1-flash",
@@ -62,6 +63,8 @@ def resolve_model(requested: str | None) -> tuple[str, str | None]:
     name = (requested or BRIDGE_MODEL).strip()
     if "/" in name:  # strip a gateway prefix such as today/today-fast
         name = name.rsplit("/", 1)[-1]
+    if FORCE_MODE:
+        return name, FORCE_MODE
     suffix = name[len(BRIDGE_MODEL):] if name.startswith(BRIDGE_MODEL) else ""
     return name, MODEL_SUFFIX_MODES.get(suffix)
 
