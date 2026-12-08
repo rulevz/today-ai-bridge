@@ -34,10 +34,46 @@ app = FastAPI(title="today.ai pool dashboard")
 DASH_USER = os.environ.get("DASH_USER", "").strip()
 DASH_PASS = os.environ.get("DASH_PASS", "").strip()
 
+_fail_lock = threading.Lock()
+_fails: dict[str, tuple[int, float]] = {}
+FAIL_LIMIT = 8
+BLOCK_SECS = 600
+
+
+def _blocked(ip: str) -> bool:
+    now = time.time()
+    with _fail_lock:
+        row = _fails.get(ip)
+        if not row:
+            return False
+        count, until = row
+        if until and now < until:
+            return True
+        if until and now >= until:
+            _fails.pop(ip, None)
+        return False
+
+
+def _record_fail(ip: str) -> None:
+    now = time.time()
+    with _fail_lock:
+        count, until = _fails.get(ip, (0, 0.0))
+        count += 1
+        until = now + BLOCK_SECS if count >= FAIL_LIMIT else until
+        _fails[ip] = (count, until)
+
+
+def _clear_fails(ip: str) -> None:
+    with _fail_lock:
+        _fails.pop(ip, None)
+
 
 @app.middleware("http")
 async def basic_auth(request, call_next):
     if DASH_USER and DASH_PASS:
+        ip = request.client.host if request.client else "?"
+        if _blocked(ip):
+            return Response(status_code=429, headers={"Retry-After": str(BLOCK_SECS)})
         header = request.headers.get("authorization", "")
         ok = False
         if header.startswith("Basic "):
@@ -47,7 +83,9 @@ async def basic_auth(request, call_next):
             except Exception:
                 ok = False
         if not ok:
+            _record_fail(ip)
             return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="today-pool"'})
+        _clear_fails(ip)
     return await call_next(request)
 
 _state_lock = threading.Lock()
