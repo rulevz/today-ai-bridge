@@ -16,7 +16,23 @@ from pathlib import Path
 PATH = Path(os.environ.get("BRIDGE_METRICS_FILE", "/root/today-bridge/metrics.json"))
 _lock = threading.Lock()
 _last_save = 0.0
-_data: dict = {"accounts": {}, "totals": {"requests": 0, "served": 0, "errors": 0}, "started_at": time.time()}
+_data: dict = {
+    "accounts": {},
+    "series": {},
+    "totals": {"requests": 0, "served": 0, "errors": 0},
+    "started_at": time.time(),
+}
+
+
+def _bucket_increment(field: str) -> None:
+    bucket = str(int(time.time() // 60) * 60)
+    series = _data.setdefault("series", {})
+    row = series.setdefault(bucket, {"served": 0, "errors": 0})
+    row[field] = row.get(field, 0) + 1
+    if len(series) > 2880:  # keep 48h at 1-minute resolution
+        cutoff = int(time.time()) - 48 * 3600
+        for k in [k for k in series if int(k) < cutoff]:
+            series.pop(k, None)
 
 
 def key_for(cookie: str) -> str:
@@ -59,6 +75,7 @@ def record_success(cookie: str) -> None:
         e["last_used"] = time.time()
         _data["totals"]["requests"] += 1
         _data["totals"]["served"] += 1
+        _bucket_increment("served")
         _save()
 
 
@@ -70,6 +87,7 @@ def record_error(cookie: str, error: str) -> None:
         e["last_error_at"] = time.time()
         _data["totals"]["requests"] += 1
         _data["totals"]["errors"] += 1
+        _bucket_increment("errors")
         _save()
 
 

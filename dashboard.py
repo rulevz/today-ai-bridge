@@ -9,7 +9,9 @@ the page shows emails/usage, never cookie values.
 """
 from __future__ import annotations
 
+import base64
 import os
+import secrets
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +19,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from metrics import key_for
 from today_client import TodayClient
@@ -28,6 +30,25 @@ GATEWAY = os.environ.get("GATEWAY_URL", "http://127.0.0.1:20128")
 REFRESH_SECS = int(os.environ.get("DASH_REFRESH", "60"))
 
 app = FastAPI(title="today.ai pool dashboard")
+
+DASH_USER = os.environ.get("DASH_USER", "").strip()
+DASH_PASS = os.environ.get("DASH_PASS", "").strip()
+
+
+@app.middleware("http")
+async def basic_auth(request, call_next):
+    if DASH_USER and DASH_PASS:
+        header = request.headers.get("authorization", "")
+        ok = False
+        if header.startswith("Basic "):
+            try:
+                user, _, password = base64.b64decode(header[6:]).decode().partition(":")
+                ok = secrets.compare_digest(user, DASH_USER) and secrets.compare_digest(password, DASH_PASS)
+            except Exception:
+                ok = False
+        if not ok:
+            return Response(status_code=401, headers={"WWW-Authenticate": 'Basic realm="today-pool"'})
+    return await call_next(request)
 
 _state_lock = threading.Lock()
 _state: dict = {"accounts": [], "refreshed_at": 0, "refreshing": False}
@@ -124,12 +145,21 @@ def overview() -> dict:
         a["last_used"] = m.get("last_used")
         a["last_error"] = m.get("last_error")
 
+    series_map = metrics.get("series", {}) or {}
+    now_min = int(time.time() // 60) * 60
+    series = []
+    for i in range(59, -1, -1):
+        t = now_min - i * 60
+        row = series_map.get(str(t), {})
+        series.append({"t": t, "served": row.get("served", 0), "errors": row.get("errors", 0)})
+
     return {
         "refreshed_at": refreshed,
         "refreshing": refreshing,
         "bridge": bridge_health,
         "gateway": gateway,
         "metrics": metrics.get("totals", {}),
+        "series": series,
         "accounts": accounts,
         "pool": {
             "total": len(accounts),
@@ -172,12 +202,17 @@ tr:last-child td{border-bottom:none}
 .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)}
 .bar{height:6px;background:#1d2530;border-radius:99px;overflow:hidden;width:90px}
 .bar>i{display:block;height:100%;background:var(--ok)}
+.usage{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .mut{color:var(--mut)}
 .btn{background:var(--accent);color:#04101f;border:none;border-radius:8px;padding:8px 12px;font-weight:650;cursor:pointer}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
 .badge.ok{color:var(--ok);border-color:#1f4429}
-@media(max-width:760px){.cards{grid-template-columns:repeat(2,1fr)}}
+.chartcard{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:18px}
+.chartcard .k{margin-bottom:6px}
+#chart{width:100%;height:150px;display:block}
+.legend{float:right;font-size:11px;color:var(--mut)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 4px 0 10px;vertical-align:middle}
 </style></head><body><div class="wrap">
 <div class="row"><div><h1>Today Pool</h1><div class="sub" id="sub">memuat…</div></div>
 <button class="btn" onclick="refresh()">Refresh now</button></div>
@@ -187,11 +222,35 @@ tr:last-child td{border-bottom:none}
 <div class="card"><div class="k">Bridge :8789</div><div class="v" id="bridge">–</div><div class="s" id="bridgeSub">–</div></div>
 <div class="card"><div class="k">9router :20128</div><div class="v" id="gw">–</div><div class="s" id="gwSub">–</div></div>
 </div>
+<div class="chartcard"><div class="k">Requests per minute · 60m <span class="legend"><i style="background:#3fb950"></i>served <i style="background:#f85149"></i>errors</span></div><canvas id="chart"></canvas></div>
 <table><thead><tr><th>#</th><th>Akun</th><th>Plan</th><th>Usage</th><th>Served</th><th>Err</th><th>Last used</th><th>Status</th></tr></thead>
 <tbody id="rows"><tr><td colspan="8" class="mut">loading…</td></tr></tbody></table>
 </div><script>
 const fmt=t=>t?new Date(t*1000).toLocaleTimeString():'–';
 const ago=t=>{if(!t)return'–';const s=Math.max(0,(Date.now()/1000-t));const m=s/60;if(m<1)return Math.floor(s)+'s';if(m<60)return Math.floor(m)+'m';return Math.floor(m/60)+'h'};
+function drawChart(series){
+  const c=document.getElementById('chart'); if(!c) return;
+  const dpr=window.devicePixelRatio||1, w=c.clientWidth||900, h=150;
+  c.width=w*dpr; c.height=h*dpr;
+  const ctx=c.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+  const top=10, bottom=18, max=Math.max(1,...series.map(s=>s.served+s.errors));
+  const n=series.length, bw=w/n;
+  ctx.strokeStyle='#222c37'; ctx.beginPath(); ctx.moveTo(0,h-bottom); ctx.lineTo(w,h-bottom); ctx.stroke();
+  ctx.fillStyle='#8b98a5'; ctx.font='10px ui-sans-serif,system-ui';
+  ctx.fillText(String(max),2,top+2);
+  series.forEach((s,i)=>{
+    const x=i*bw, plot=h-bottom-top;
+    let sh=(s.served/max)*plot, eh=(s.errors/max)*plot;
+    if(s.served){ctx.fillStyle='#3fb950';ctx.fillRect(x+1,h-bottom-sh,Math.max(1,bw-2),sh);}
+    if(s.errors){ctx.fillStyle='#f85149';ctx.fillRect(x+1,h-bottom-sh-eh,Math.max(1,bw-2),eh);}
+  });
+  for(let i=0;i<n;i+=15){
+    const t=new Date(series[i].t*1000);
+    const hh=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+    ctx.fillStyle='#8b98a5'; ctx.fillText(hh,i*bw+2,h-5);
+  }
+}
+window.addEventListener('resize',()=>{if(window._series)drawChart(window._series)});
 async function load(){
   try{const r=await fetch('/api/overview');const d=await r.json();
     document.getElementById('alive').textContent=d.pool.alive;
@@ -203,9 +262,10 @@ async function load(){
     const g=d.gateway||{};document.getElementById('gw').textContent=g.ok?'OK':'DOWN';
     document.getElementById('gwSub').textContent=g.ok?'health ok':'unreachable';
     document.getElementById('sub').textContent='diperbarui '+fmt(d.refreshed_at)+(d.refreshing?' · refreshing…':'');
+    window._series=d.series||[]; drawChart(window._series);
     const rows=d.accounts.map((a,i)=>{const ok=a.alive;const usage=a.usage==null?'–':a.usage+'%';
       return `<tr><td class="mut">${i+1}</td><td><b>${a.email||a.file}</b><div class="mut">${a.name||''}</div></td>
-      <td>${a.plan||'–'}</td><td><div class="bar"><i style="width:${a.usage||0}%"></i></div><span class="mut">${usage}</span></td>
+      <td>${a.plan||'–'}</td><td><div class="usage"><div class="bar"><i style="width:${a.usage||0}%"></i></div><span class="mut">${usage}</span></div></td>
       <td>${a.served??0}</td><td>${a.errors??0}</td><td>${ago(a.last_used)}</td>
       <td><span class="dot ${ok?'ok':''}"></span>${ok?'alive':'dead'}</td></tr>`}).join('');
     document.getElementById('rows').innerHTML=rows||'<tr><td colspan="8" class="mut">no cookies</td></tr>';

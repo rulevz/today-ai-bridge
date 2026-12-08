@@ -5,12 +5,13 @@ Wants=today-bridge.service
 
 [Service]
 WorkingDirectory=/root/today-bridge
+EnvironmentFile=-/root/.today_dashboard.env
 Environment=TODAY_COOKIE_DIR=/root/.today_cookies
 Environment=BRIDGE_URL=http://127.0.0.1:8789
 Environment=GATEWAY_URL=http://127.0.0.1:20128
 Environment=DASH_REFRESH=60
 UnsetEnvironment=PYTHONPATH
-ExecStart=/root/today-bridge/.venv/bin/python -m uvicorn dashboard:app --host 127.0.0.1 --port 8792
+ExecStart=/root/today-bridge/.venv/bin/python -m uvicorn dashboard:app --host 100.122.140.83 --port 8792
 Restart=always
 RestartSec=3
 User=root
