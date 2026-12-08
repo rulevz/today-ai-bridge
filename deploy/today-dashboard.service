@@ -11,7 +11,7 @@ Environment=BRIDGE_URL=http://127.0.0.1:8789
 Environment=GATEWAY_URL=http://127.0.0.1:20128
 Environment=DASH_REFRESH=60
 UnsetEnvironment=PYTHONPATH
-ExecStart=/root/today-bridge/.venv/bin/python -m uvicorn dashboard:app --host 100.122.140.83 --port 8792
+ExecStart=/root/today-bridge/.venv/bin/python -m uvicorn dashboard:app --host 0.0.0.0 --port 8792
 Restart=always
 RestartSec=3
 User=root

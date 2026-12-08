@@ -171,11 +171,11 @@ sudo systemctl daemon-reload && sudo systemctl enable --now today-bridge
 
 ## Dashboard
 
-Small local monitor (systemd unit `deploy/today-dashboard.service`) bound to the
-Tailscale IP so the phone in the tailnet can open it:
-`http://100.122.140.83:8792` (edit `--host` in the unit for another IP/host).
-It probes every cookie in `TODAY_COOKIE_DIR` (cached 60 s) and joins the result
-with per-account request metrics from the bridge's `GET /metrics`:
+Small monitor (systemd unit `deploy/today-dashboard.service`) bound to
+`0.0.0.0:8792`, reachable at `http://172.237.69.7:8792` (public VPS IP; change
+`--host` in the unit to restrict). It probes every cookie in `TODAY_COOKIE_DIR`
+(cached 60 s) and joins the result with per-account request metrics from the
+bridge's `GET /metrics`:
 
 - cards: alive/total, requests served, bridge health, 9router health
 - chart: served/errors per minute over the last 60 minutes (`metrics.series`)
@@ -185,6 +185,10 @@ with per-account request metrics from the bridge's `GET /metrics`:
 HTTP Basic auth is on when `DASH_USER` / `DASH_PASS` are set (unit reads
 `/root/.today_dashboard.env`, mode 0600). The dashboard never stores or shows
 cookie values; metrics are keyed by `sha256(cookie)`.
+
+The public bind speaks plain HTTP, so Basic auth credentials travel base64
+(not encrypted): keep the URL/credentials private and put a TLS reverse proxy
+in front if you need real protection.
 
 ## Use from 9router
 
