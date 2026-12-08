@@ -28,11 +28,25 @@ def cookie_pairs(set_cookie_headers: list[str]) -> list[str]:
     return pairs
 
 
+def next_cookie_path(directory: Path = Path("/root/.today_cookies")) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    used = set()
+    for p in directory.glob("account-*.txt"):
+        try:
+            used.add(int(p.stem.split("-", 1)[1]))
+        except (ValueError, IndexError):
+            continue
+    n = 1
+    while n in used:
+        n += 1
+    return directory / f"account-{n:02d}.txt"
+
+
 def main() -> None:
     if len(sys.argv) < 3:
         sys.exit("usage: otp_login.py <email> <otp> [out_file]")
     email, otp = sys.argv[1], sys.argv[2]
-    out = Path(sys.argv[3] if len(sys.argv) > 3 else "/root/.today_cookies/account-new.txt")
+    out = Path(sys.argv[3]) if len(sys.argv) > 3 else next_cookie_path()
 
     with httpx.Client(base_url="https://today.ai", timeout=40,
                       headers={"User-Agent": UA, "Origin": "https://today.ai",
