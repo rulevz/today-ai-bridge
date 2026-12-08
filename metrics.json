@@ -1,21 +1,21 @@
 {
  "accounts": {
   "5f74530e71c189b925f25d52842355342c4fa22bba591704f7bd3c0d521260c1": {
-   "served": 2,
+   "served": 3,
    "errors": 0,
-   "last_used": 1796723668.4700077,
+   "last_used": 1796724555.0039773,
    "last_error": null
   },
   "a6fd53714a86d024a721f02604ec62a71e946b2abbaaa6ac34a598e4a4caf7fb": {
-   "served": 2,
+   "served": 3,
    "errors": 0,
-   "last_used": 1796723674.1897147,
+   "last_used": 1796724573.326717,
    "last_error": null
   },
   "c63aecf6beecb440a1579c9074af4e55037fcaaf0697fc44065e414d2422cbf6": {
-   "served": 2,
+   "served": 3,
    "errors": 0,
-   "last_used": 1796723680.245102,
+   "last_used": 1796724578.9676204,
    "last_error": null
   },
   "265b1964c624096910d0f975403d2bb91aad72fc52ec447b32796a346964239f": {
@@ -38,8 +38,8 @@
   }
  },
  "totals": {
-  "requests": 12,
-  "served": 12,
+  "requests": 15,
+  "served": 15,
   "errors": 0
  },
  "started_at": 1796723248.2897465,
@@ -50,6 +50,10 @@
   },
   "1796723700": {
    "served": 2,
+   "errors": 0
+  },
+  "1796724540": {
+   "served": 3,
    "errors": 0
   }
  }

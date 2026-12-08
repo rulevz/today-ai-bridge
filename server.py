@@ -44,6 +44,23 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 BRIDGE_MODEL = os.environ.get("TODAY_MODEL_NAME", "today")
 BRIDGE_KEY = os.environ.get("BRIDGE_API_KEY", "").strip()  # optional client-side key
 
+# today.ai "model options": mode.fast / mode.balanced / mode.power (Pro only)
+MODEL_SUFFIX_MODES = {
+    "": None,
+    "-fast": "mode.fast",
+    "-balanced": "mode.balanced",
+    "-power": "mode.power",
+}
+
+
+def resolve_model(requested: str | None) -> tuple[str, str | None]:
+    """Map an OpenAI model id to (echo id, today.ai mode)."""
+    name = (requested or BRIDGE_MODEL).strip()
+    if "/" in name:  # strip a gateway prefix such as today/today-fast
+        name = name.rsplit("/", 1)[-1]
+    suffix = name[len(BRIDGE_MODEL):] if name.startswith(BRIDGE_MODEL) else ""
+    return name, MODEL_SUFFIX_MODES.get(suffix)
+
 app = FastAPI(title="today.ai bridge", version="1.0")
 
 
@@ -57,7 +74,8 @@ def _require_pool() -> None:
         )
 
 
-def _iter_events(prompt: str, conversation_id: str | None) -> Iterator:
+def _iter_events(prompt: str, conversation_id: str | None,
+                 mode: str | None = None) -> Iterator:
     """Yield ChatEvents, failing over to the next pool cookie before first text."""
     pool = get_pool()
     debug = os.environ.get("TODAY_DEBUG") == "1"
@@ -65,7 +83,8 @@ def _iter_events(prompt: str, conversation_id: str | None) -> Iterator:
     for tc in pool.candidates():
         emitted = False
         try:
-            for event in TodayChat(tc, debug_print=debug).stream(prompt, conversation_id=conversation_id):
+            for event in TodayChat(tc, debug_print=debug).stream(
+                    prompt, conversation_id=conversation_id, mode=mode):
                 emitted = True
                 yield event
             record_success(tc.cookie)
@@ -112,25 +131,28 @@ def metrics_endpoint() -> dict:
 @app.get("/v1/models")
 def models(authorization: str | None = Header(default=None)) -> dict:
     check_bridge_key(authorization)
+    ids = [BRIDGE_MODEL] + [BRIDGE_MODEL + s for s in MODEL_SUFFIX_MODES if s]
     return {
         "object": "list",
         "data": [
             {
-                "id": BRIDGE_MODEL,
+                "id": mid,
                 "object": "model",
                 "created": 1735689600,
                 "owned_by": "today.ai",
             }
+            for mid in ids
         ],
     }
 
 
-def _openai_chunk(cid: str, created: int, delta: dict, finish: str | None = None) -> str:
+def _openai_chunk(cid: str, created: int, delta: dict, finish: str | None = None,
+                  model: str | None = None) -> str:
     payload = {
         "id": cid,
         "object": "chat.completion.chunk",
         "created": created,
-        "model": BRIDGE_MODEL,
+        "model": model or BRIDGE_MODEL,
         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
     }
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
@@ -172,6 +194,7 @@ async def chat_completions(request: Request):
     messages = body.get("messages") or []
     stream = bool(body.get("stream"))
     prompt = _flatten_prompt(messages)
+    model_id, mode = resolve_model(body.get("model"))
     if not prompt:
         raise HTTPException(status_code=400, detail="messages must contain user text")
     conversation_id = (body.get("conversation_id") or body.get("user") or None)
@@ -186,7 +209,7 @@ async def chat_completions(request: Request):
     if not stream:
         parts: list[str] = []
         try:
-            for event in _iter_events(prompt, conversation_id):
+            for event in _iter_events(prompt, conversation_id, mode=mode):
                 if event.text:
                     parts.append(event.text)
         except TodayAuthError as exc:
@@ -198,7 +221,7 @@ async def chat_completions(request: Request):
             "id": cid,
             "object": "chat.completion",
             "created": created,
-            "model": BRIDGE_MODEL,
+            "model": model_id,
             "choices": [{
                 "index": 0,
                 "message": {"role": "assistant", "content": text},
@@ -208,12 +231,12 @@ async def chat_completions(request: Request):
         })
 
     def gen() -> Iterator[str]:
-        yield _openai_chunk(cid, created, {"role": "assistant", "content": ""})
+        yield _openai_chunk(cid, created, {"role": "assistant", "content": ""}, model=model_id)
         try:
-            for event in _iter_events(prompt, conversation_id):
+            for event in _iter_events(prompt, conversation_id, mode=mode):
                 if event.text:
-                    yield _openai_chunk(cid, created, {"content": event.text})
-            yield _openai_chunk(cid, created, {}, finish="stop")
+                    yield _openai_chunk(cid, created, {"content": event.text}, model=model_id)
+            yield _openai_chunk(cid, created, {}, finish="stop", model=model_id)
         except (TodayAuthError, TodayAPIError) as exc:
             err = {"error": {"message": str(exc), "type": "upstream_error"}}
             yield f"data: {json.dumps(err)}\n\n"

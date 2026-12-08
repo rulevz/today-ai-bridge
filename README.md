@@ -190,6 +190,23 @@ The public bind speaks plain HTTP, so Basic auth credentials travel base64
 (not encrypted): keep the URL/credentials private and put a TLS reverse proxy
 in front if you need real protection.
 
+## Model selection
+
+today.ai exposes three reasoning modes. The bridge maps them to model ids and
+sends the matching `mode` field on `POST /v1/messages`:
+
+| model id | upstream mode | notes |
+|---|---|---|
+| `today` | (account default) | no `mode` sent |
+| `today-fast` | `mode.fast` | free plan |
+| `today-balanced` | `mode.balanced` | free plan |
+| `today-power` | `mode.power` | Pro/Ultra only — free answers a plan error |
+
+Through 9router they appear as `today/today`, `today/today-fast`,
+`today/today-balanced`, `today/today-power` (refresh the provider test to pull
+the new catalog). Verified live: fast and balanced both answer with their id
+echoed in the response `model` field.
+
 ## Use from 9router
 
 The bridge is a plain OpenAI-compatible node, so 9router can consume it directly:

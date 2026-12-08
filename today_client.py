@@ -193,7 +193,7 @@ class TodayClient:
 
     # ---------------- chat ----------------
     def send_message(self, text: str, *, conversation_id: str | None = None,
-                     reply_to: dict | None = None) -> dict:
+                     reply_to: dict | None = None, mode: str | None = None) -> dict:
         client_message_id = str(uuid.uuid4())
         body = {
             "clientMessageId": client_message_id,
@@ -209,6 +209,8 @@ class TodayClient:
             body["isMainChat"] = True
         if reply_to:
             body["replyTo"] = reply_to
+        if mode:
+            body["mode"] = mode
         payload = self.api("POST", "/v1/messages", json_body=body)
         if isinstance(payload, dict):
             payload.setdefault("_clientMessageId", client_message_id)

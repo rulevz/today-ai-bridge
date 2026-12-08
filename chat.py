@@ -114,7 +114,8 @@ class TodayChat:
             yield ChatEvent(text=text[i:i + size], final=False)
 
     # ------------------------------------------------------------------
-    def stream(self, prompt: str, conversation_id: str | None = None) -> Iterator[ChatEvent]:
+    def stream(self, prompt: str, conversation_id: str | None = None,
+               mode: str | None = None) -> Iterator[ChatEvent]:
         cap = None
         try:
             cap = self.client.capabilities()
@@ -122,7 +123,7 @@ class TodayChat:
         except Exception:
             self._main_id = None
 
-        receipt = self.client.send_message(prompt, conversation_id=conversation_id)
+        receipt = self.client.send_message(prompt, conversation_id=conversation_id, mode=mode)
         if self.debug_print:
             print("[send]", json.dumps(receipt, ensure_ascii=False)[:1500], flush=True)
         conv = conversation_id or find_conversation_id(receipt) or self._main_id
